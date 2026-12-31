@@ -36,15 +36,10 @@ To open a different page for a one-off run:
 cargo run -- --url=https://websim.com
 ```
 
-## Bundle the application
+## Packaging
 
-The CEF Rust project provides a bundler that copies the CEF runtime files beside the application:
+Packaging is not configured yet. A distributable build must include the matching CEF runtime DLLs, resource packs, and locale files beside the executable. Do not distribute only the application executable.
 
-```powershell
-cargo run --bin bundle-cef-app -- xdgamers-websim-client -o target/bundle
-```
-
-Run the resulting executable from the generated bundle directory. Do not copy only the app executable: CEF needs its runtime DLLs, resource packs, and locale files alongside it.
 
 ## CEF runtime
 
