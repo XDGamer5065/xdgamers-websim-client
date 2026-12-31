@@ -3,12 +3,8 @@
     windows_subsystem = "windows"
 )]
 
-pub mod shared;
+use xdgamers_websim_client::shared;
 
-#[cfg(target_os = "macos")]
-mod mac;
-
-#[cfg(not(all(feature = "sandbox", target_os = "windows")))]
 fn main() -> Result<(), &'static str> {
     let _library = shared::load_cef();
 
@@ -19,9 +15,4 @@ fn main() -> Result<(), &'static str> {
 
     shared::run_main(args.as_main_args(), &cmd_line, std::ptr::null_mut());
     Ok(())
-}
-
-#[cfg(all(feature = "sandbox", target_os = "windows"))]
-fn main() -> Result<(), &'static str> {
-    Err("Running in sandbox mode on Windows requires bootstrap.exe or bootstrapc.exe.")
 }
