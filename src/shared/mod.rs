@@ -2,7 +2,6 @@
 
 use cef::*;
 
-pub mod resources;
 pub mod simple_app;
 pub mod simple_handler;
 
