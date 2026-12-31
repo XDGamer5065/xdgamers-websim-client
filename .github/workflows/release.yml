@@ -51,6 +51,21 @@ jobs:
           $content = [regex]::Replace($content, '(?m)^version = "[^"]+"$', "version = `"$version`"", 1)
           Set-Content -Path Cargo.toml -Value $content -NoNewline
 
+      - name: Install CEF SDK exporter
+        shell: pwsh
+        run: cargo install export-cef-dir --version 158.1.1 --force
+
+      - name: Export shared CEF SDK
+        shell: pwsh
+        run: |
+          # Export the exact CEF version used by cef 158.1.1.
+          export-cef-dir --force --version 158.0.7 $env:CEF_PATH
+          if ($LASTEXITCODE -ne 0) {
+            throw "export-cef-dir failed with exit code $LASTEXITCODE"
+          }
+          # Make the CEF runtime DLLs discoverable by later steps and child processes.
+          Add-Content -Path $env:GITHUB_PATH -Value $env:CEF_PATH
+
       - name: Install CEF bundler
         shell: pwsh
         run: cargo install cef --version 158.1.1 --features build-util --bin bundle-cef-app
@@ -58,16 +73,20 @@ jobs:
       - name: Verify shared CEF SDK
         shell: pwsh
         run: |
-          $cefDir = Join-Path $env:CEF_PATH "158.0.7\cef_windows_x86_64"
+          # export-cef-dir writes the distribution directly into CEF_PATH.
+          $cefDir = $env:CEF_PATH
           if (-not (Test-Path -LiteralPath $cefDir -PathType Container)) {
             throw "CEF SDK directory is missing: $cefDir"
           }
-          foreach ($required in @("libcef.dll", "locales")) {
+          foreach ($required in @("libcef.dll", "locales", "include", "Resources")) {
             if (-not (Test-Path -LiteralPath (Join-Path $cefDir $required))) {
-              throw "Required CEF runtime item is missing: $required in $cefDir"
+              throw "Required CEF SDK item is missing: $required in $cefDir"
             }
           }
-          Write-Host "Using CEF SDK at $cefDir"
+          if (-not (Test-Path -LiteralPath (Join-Path $cefDir "archive.json"))) {
+            throw "CEF archive metadata is missing from $cefDir"
+          }
+          Write-Host "Using exported CEF SDK at $cefDir"
 
       - name: Build and bundle application
         shell: pwsh
