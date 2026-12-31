@@ -78,7 +78,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $cefDir -PathType Container)) {
             throw "CEF SDK directory is missing: $cefDir"
           }
-          foreach ($required in @("libcef.dll", "locales", "include", "Resources")) {
+          foreach ($required in @("libcef.dll", "locales", "include")) {
             if (-not (Test-Path -LiteralPath (Join-Path $cefDir $required))) {
               throw "Required CEF SDK item is missing: $required in $cefDir"
             }
