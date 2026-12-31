@@ -15,6 +15,11 @@ jobs:
   windows:
     name: Windows x64 portable ZIP
     runs-on: windows-2022
+    env:
+      # CEF's C++ wrapper build has hit MSVC's empty generated-file error
+      # when Ninja compiles several translation units concurrently.
+      CARGO_BUILD_JOBS: 1
+      CMAKE_BUILD_PARALLEL_LEVEL: 1
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -24,6 +29,11 @@ jobs:
         with:
           toolchain: stable
           targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - name: Set release version
         id: version
@@ -39,12 +49,13 @@ jobs:
           $content = [regex]::Replace($content, '(?m)^version = "[^"]+"$', "version = `"$version`"", 1)
           Set-Content -Path Cargo.toml -Value $content -NoNewline
 
-      - name: Build CEF application bundle
+      - name: Install CEF bundler
         shell: pwsh
-        run: |
-          cargo install cef --version 158.1.1 --features build-util --bin bundle-cef-app
-          cargo build --release --target x86_64-pc-windows-msvc
-          bundle-cef-app xdgamers-websim-client -o dist
+        run: cargo install cef --version 158.1.1 --features build-util --bin bundle-cef-app
+
+      - name: Build and bundle application
+        shell: pwsh
+        run: bundle-cef-app xdgamers-websim-client -o dist
 
       - name: Add updater script
         shell: pwsh
