@@ -20,6 +20,8 @@ jobs:
       # when Ninja compiles several translation units concurrently.
       CARGO_BUILD_JOBS: 1
       CMAKE_BUILD_PARALLEL_LEVEL: 1
+      # Keep CEF in a persistent workspace path so the standalone bundler can find it.
+      CEF_PATH: ${{ github.workspace }}/.cef
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -52,6 +54,20 @@ jobs:
       - name: Install CEF bundler
         shell: pwsh
         run: cargo install cef --version 158.1.1 --features build-util --bin bundle-cef-app
+
+      - name: Verify shared CEF SDK
+        shell: pwsh
+        run: |
+          $cefDir = Join-Path $env:CEF_PATH "158.0.7\cef_windows_x86_64"
+          if (-not (Test-Path -LiteralPath $cefDir -PathType Container)) {
+            throw "CEF SDK directory is missing: $cefDir"
+          }
+          foreach ($required in @("libcef.dll", "locales")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $cefDir $required))) {
+              throw "Required CEF runtime item is missing: $required in $cefDir"
+            }
+          }
+          Write-Host "Using CEF SDK at $cefDir"
 
       - name: Build and bundle application
         shell: pwsh
