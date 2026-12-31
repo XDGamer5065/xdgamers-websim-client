@@ -10,7 +10,7 @@ name = "xdgamers-websim-client"
 path = "src/main.rs"
 
 [dependencies]
-cef = { version = "=158.1.1", features = ["build-util"] }
+cef = { version = "=158.1.1", default-features = false, features = ["build-util", "resources"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
