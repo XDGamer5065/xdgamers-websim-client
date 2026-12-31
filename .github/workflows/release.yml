@@ -20,8 +20,8 @@ jobs:
       # when Ninja compiles several translation units concurrently.
       CARGO_BUILD_JOBS: 1
       CMAKE_BUILD_PARALLEL_LEVEL: 1
-      # Keep CEF in a persistent workspace path so the standalone bundler can find it.
-      CEF_PATH: ${{ github.workspace }}/.cef
+      # Keep CEF in a persistent workspace path so the application can find it.
+      CEF_PATH: ${{ github.workspace }}\\.cef
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -63,34 +63,120 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "export-cef-dir failed with exit code $LASTEXITCODE"
           }
-          # Make the CEF runtime DLLs discoverable by later steps and child processes.
-          Add-Content -Path $env:GITHUB_PATH -Value $env:CEF_PATH
-
-      - name: Install CEF bundler
-        shell: pwsh
-        run: cargo install cef --version 158.1.1 --features build-util --bin bundle-cef-app
 
       - name: Verify shared CEF SDK
         shell: pwsh
         run: |
-          # export-cef-dir writes the distribution directly into CEF_PATH.
-          $cefDir = $env:CEF_PATH
-          if (-not (Test-Path -LiteralPath $cefDir -PathType Container)) {
-            throw "CEF SDK directory is missing: $cefDir"
-          }
-          foreach ($required in @("libcef.dll", "locales", "include")) {
+          $cefDir = (Resolve-Path -LiteralPath $env:CEF_PATH).Path
+          foreach ($required in @("libcef.dll", "locales", "include", "archive.json")) {
             if (-not (Test-Path -LiteralPath (Join-Path $cefDir $required))) {
               throw "Required CEF SDK item is missing: $required in $cefDir"
             }
           }
-          if (-not (Test-Path -LiteralPath (Join-Path $cefDir "archive.json"))) {
-            throw "CEF archive metadata is missing from $cefDir"
+          $localeFiles = @(Get-ChildItem -LiteralPath (Join-Path $cefDir "locales") -File)
+          if ($localeFiles.Count -eq 0) {
+            throw "The CEF locales directory is empty: $cefDir"
           }
           Write-Host "Using exported CEF SDK at $cefDir"
+          Write-Host "Found $($localeFiles.Count) locale files."
 
-      - name: Build and bundle application
+      - name: Build and package application
         shell: pwsh
-        run: bundle-cef-app xdgamers-websim-client -o dist
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+
+          # Build to an explicit target directory so the executable path is deterministic.
+          cargo build --release --target $target --no-default-features --bin xdgamers-websim-client
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cargo release build failed with exit code $LASTEXITCODE"
+          }
+
+          $metadataJson = cargo metadata --no-deps --format-version 1
+          if ($LASTEXITCODE -ne 0) {
+            throw "cargo metadata failed with exit code $LASTEXITCODE"
+          }
+          $metadata = $metadataJson | ConvertFrom-Json
+          $targetExe = Join-Path $metadata.target_directory "$target\release\xdgamers-websim-client.exe"
+          if (-not (Test-Path -LiteralPath $targetExe -PathType Leaf)) {
+            throw "Cargo reported a successful build, but the executable is missing: $targetExe"
+          }
+
+          $cefDir = (Resolve-Path -LiteralPath $env:CEF_PATH).Path
+          $distDir = Join-Path $PWD.Path "dist"
+          if (Test-Path -LiteralPath $distDir) {
+            Remove-Item -LiteralPath $distDir -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+
+          # Match the Windows CEF bundle layout: copy the SDK's top-level runtime
+          # files (except its sample executables), then copy the locale resources.
+          $runtimeFiles = @(Get-ChildItem -LiteralPath $cefDir -File | Where-Object { $_.Extension -ne ".exe" })
+          if (-not ($runtimeFiles | Where-Object { $_.Name -eq "libcef.dll" })) {
+            throw "libcef.dll is missing from the exported CEF SDK: $cefDir"
+          }
+          foreach ($file in $runtimeFiles) {
+            Copy-Item -LiteralPath $file.FullName -Destination $distDir -Force
+          }
+
+          $localeSource = Join-Path $cefDir "locales"
+          $localeDestination = Join-Path $distDir "locales"
+          New-Item -ItemType Directory -Path $localeDestination -Force | Out-Null
+          $localeFiles = @(Get-ChildItem -LiteralPath $localeSource -File)
+          if ($localeFiles.Count -eq 0) {
+            throw "No CEF locale files were found in $localeSource"
+          }
+          foreach ($file in $localeFiles) {
+            Copy-Item -LiteralPath $file.FullName -Destination $localeDestination -Force
+          }
+
+          Copy-Item -LiteralPath $targetExe -Destination (Join-Path $distDir "xdgamers-websim-client.exe") -Force
+
+          # The CEF Windows bundle requires an external application manifest.
+          $manifest = @'
+          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+            <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+              <application>
+                <supportedOS Id="{e2011457-1546-43c5-a5fe-008deee3d3f0}"/>
+                <supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}"/>
+                <supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}"/>
+                <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}"/>
+                <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+                <maxversiontested Id="10.0.18362.0"/>
+              </application>
+            </compatibility>
+            <dependency>
+              <dependentAssembly>
+                <assemblyIdentity type="Win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+              </dependentAssembly>
+            </dependency>
+            <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+              <security>
+                <requestedPrivileges>
+                  <requestedExecutionLevel level="asInvoker"/>
+                </requestedPrivileges>
+              </security>
+            </trustInfo>
+          </assembly>
+          '@
+          $manifestPath = Join-Path $distDir "xdgamers-websim-client.exe.manifest"
+          [System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
+
+          $requiredOutput = @(
+            "xdgamers-websim-client.exe",
+            "xdgamers-websim-client.exe.manifest",
+            "libcef.dll"
+          )
+          foreach ($name in $requiredOutput) {
+            $path = Join-Path $distDir $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Portable package is incomplete; missing $path"
+            }
+          }
+          Write-Host "Packaged executable: $targetExe"
+          Write-Host "Portable output contents:"
+          Get-ChildItem -LiteralPath $distDir | Select-Object Name, Length
 
       - name: Add updater script
         shell: pwsh
