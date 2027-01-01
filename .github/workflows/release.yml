@@ -20,6 +20,9 @@ jobs:
       # when Ninja compiles several translation units concurrently.
       CARGO_BUILD_JOBS: 1
       CMAKE_BUILD_PARALLEL_LEVEL: 1
+      # cef-dll-sys allows 500-character object paths, but MSVC still fails at MAX_PATH.
+      # Put Cargo's nested CMake build tree under the runner's short temp directory.
+      CARGO_TARGET_DIR: ${{ runner.temp }}/t
       # Keep CEF in a persistent workspace path so the application can find it.
       CEF_PATH: ${{ github.workspace }}/.cef
     steps:
