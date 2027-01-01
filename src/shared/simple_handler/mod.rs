@@ -76,7 +76,6 @@ impl SimpleHandler {
 
         let browser = browser.cloned().expect("Browser is None");
 
-        // Sanity-check the configured runtime style.
         assert_eq!(
             browser.host().expect("BrowserHost is None").runtime_style(),
             if self.is_alloy_style {
@@ -86,30 +85,22 @@ impl SimpleHandler {
             }
         );
 
-        // Add to the list of existing browsers.
         self.browser_list.push(browser);
     }
 
     fn do_close(&mut self, _browser: Option<&mut Browser>) -> bool {
         debug_assert_ne!(currently_on(ThreadId::UI), 0);
 
-        // Closing the main window requires special handling. See the DoClose()
-        // documentation in the CEF header for a detailed destription of this
-        // process.
         if self.browser_list.len() == 1 {
-            // Set a flag to indicate that the window close should be allowed.
             self.is_closing = true;
         }
 
-        // Allow the close. For windowed browsers this will result in the OS close
-        // event being sent.
         false
     }
 
     fn on_before_close(&mut self, browser: Option<&mut Browser>) {
         debug_assert_ne!(currently_on(ThreadId::UI), 0);
 
-        // Remove from the list of existing browsers.
         let mut browser = browser.cloned().expect("Browser is None");
         if let Some(index) = self
             .browser_list
@@ -120,7 +111,6 @@ impl SimpleHandler {
         }
 
         if self.browser_list.is_empty() {
-            // All browser windows have closed. Quit the application message loop.
             quit_message_loop();
         }
     }
@@ -135,12 +125,10 @@ impl SimpleHandler {
     ) {
         debug_assert_ne!(currently_on(ThreadId::UI), 0);
 
-        // Allow Chrome to show the error page.
         if !self.is_alloy_style {
             return;
         }
 
-        // Don't display an error for downloaded files.
         let error_code = sys::cef_errorcode_t::from(error_code);
         if error_code == sys::cef_errorcode_t::ERR_ABORTED {
             return;
@@ -149,7 +137,6 @@ impl SimpleHandler {
 
         let frame = frame.expect("Frame is None");
 
-        // Display a load error message using a data: URI.
         let error_text = error_text.map(CefString::to_string).unwrap_or_default();
         let failed_url = failed_url.map(CefString::to_string).unwrap_or_default();
         let data = format!(
@@ -170,7 +157,6 @@ impl SimpleHandler {
     pub fn show_main_window(&mut self) {
         let thread_id = ThreadId::UI;
         if currently_on(thread_id) == 0 {
-            // Execute on the UI thread.
             let this = self
                 .weak_self
                 .upgrade()
@@ -185,7 +171,6 @@ impl SimpleHandler {
         };
 
         if let Some(browser_view) = browser_view_get_for_browser(Some(&mut main_browser)) {
-            // Show the window using the Views framework.
             if let Some(window) = browser_view.window() {
                 window.show();
             }
@@ -197,7 +182,6 @@ impl SimpleHandler {
     pub fn close_all_browsers(&mut self, force_close: bool) {
         let thread_id = ThreadId::UI;
         if currently_on(thread_id) == 0 {
-            // Execute on the UI thread.
             let this = self
                 .weak_self
                 .upgrade()
@@ -234,6 +218,11 @@ wrap_client! {
 
         fn load_handler(&self) -> Option<LoadHandler> {
             Some(SimpleHandlerLoadHandler::new(self.inner.clone()))
+        }
+
+        #[cfg(target_os = "windows")]
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+            Some(win::keyboard_handler())
         }
     }
 }

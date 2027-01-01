@@ -1,4 +1,4 @@
-//! Rust port of the CEF simple example, with a GitHub Releases updater.
+//! Minimal Websim desktop client powered by CEF.
 
 use cef::*;
 
