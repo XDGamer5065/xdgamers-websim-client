@@ -15,7 +15,7 @@ cargo build
 cargo run
 ```
 
-## Releases and automatic updates
+## Releases
 
 Push a version tag such as `v0.1.1` to build and publish a GitHub Release:
 
@@ -24,9 +24,7 @@ git tag v0.1.1
 git push origin v0.1.1
 ```
 
-GitHub Actions builds the Windows x64 CEF bundle and attaches `browser-windows-x64.zip` to the release. The application checks the GitHub latest-release API at startup. If a newer semantic version is available, it downloads that ZIP, starts the bundled `updater.ps1`, exits, and lets the updater replace the installed files and restart the application.
-
-Updates require the complete application bundle to remain together in one writable directory. The updater uses Windows PowerShell and the standard `Expand-Archive` command. If the update check fails, the existing application continues starting normally.
+GitHub Actions builds the Windows x64 CEF bundle and attaches `browser-windows-x64.zip` to the release. Extract the ZIP and run `xdgamers-websim-client.exe`. The application opens Websim directly; it does not run an automatic updater or launch PowerShell at startup. To update, download and extract a newer release manually.
 
 ## CEF runtime
 
