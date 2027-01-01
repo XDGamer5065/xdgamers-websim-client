@@ -188,10 +188,6 @@ jobs:
           Write-Host "Portable output contents:"
           Get-ChildItem -LiteralPath $distDir | Select-Object Name, Length
 
-      - name: Add updater script
-        shell: pwsh
-        run: Copy-Item updater.ps1 dist/updater.ps1 -Force
-
       - name: Create portable ZIP
         shell: pwsh
         run: Compress-Archive -Path dist/* -DestinationPath browser-windows-x64.zip -CompressionLevel Optimal
